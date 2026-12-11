@@ -8,6 +8,10 @@ if (!defined('ABSPATH')) {
 /**
  * Carteles del widget "Cloudari Hero Carrusel" leídos y escritos fuera del editor.
  *
+ * Otros widgets con el mismo repetidor `slides` (por ejemplo, el carrusel de un
+ * plugin de diseño propio) pueden sumarse con el filtro
+ * `cloudari_onebox_hero_widget_types`; el panel los edita igual.
+ *
  * Los carteles no tienen tabla propia: viven en `_elementor_data` de la página
  * que contiene el widget. Se escriben a través de `Document::save()` para que
  * Elementor regenere el CSS de la página y vacíe su caché, igual que al pulsar
@@ -21,6 +25,22 @@ final class HeroRepository
      * `\Elementor\Widget_Base` y cargarla sin Elementor activo sería un error fatal.
      */
     private const WIDGET_NAME = 'cloudari_hero_carousel';
+
+    /**
+     * Tipos de widget cuyos carteles edita el panel: el propio más los que añada el
+     * filtro `cloudari_onebox_hero_widget_types` (deben guardar sus carteles en el
+     * repetidor `slides` con las mismas claves que «Cloudari Hero Carrusel»).
+     *
+     * @return list<string>
+     */
+    public static function widgetNames(): array
+    {
+        $names = apply_filters('cloudari_onebox_hero_widget_types', [self::WIDGET_NAME]);
+        $names = array_map(static fn($name): string => sanitize_key((string) $name), is_array($names) ? $names : []);
+        $names = array_values(array_unique(array_filter(array_merge([self::WIDGET_NAME], $names))));
+
+        return $names;
+    }
 
     public static function isAvailable(): bool
     {
@@ -270,6 +290,7 @@ final class HeroRepository
             'key'        => $postId . ':' . $widget['id'],
             'post_id'    => $postId,
             'element_id' => (string) $widget['id'],
+            'widget'     => (string) ($widget['widgetType'] ?? self::WIDGET_NAME),
             'page_title' => (string) get_post_field('post_title', $postId, 'raw') ?: __('(sin título)', 'cloudari-onebox'),
             'page_url'   => (string) get_permalink($postId),
             'edit_url'   => add_query_arg(['post' => $postId, 'action' => 'elementor'], admin_url('post.php')),
@@ -320,7 +341,7 @@ final class HeroRepository
     }
 
     /**
-     * Páginas, plantillas y entradas cuyo JSON de Elementor menciona el widget.
+     * Páginas, plantillas y entradas cuyo JSON de Elementor menciona alguno de los widgets.
      *
      * @return list<int>
      */
@@ -328,17 +349,24 @@ final class HeroRepository
     {
         global $wpdb;
 
-        $like = '%' . $wpdb->esc_like('"widgetType":"' . self::WIDGET_NAME . '"') . '%';
+        $likes = [];
 
+        foreach (self::widgetNames() as $name) {
+            $likes[] = '%' . $wpdb->esc_like('"widgetType":"' . $name . '"') . '%';
+        }
+
+        $match = implode(' OR ', array_fill(0, count($likes), 'pm.meta_value LIKE %s'));
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $match solo contiene marcadores %s.
         $ids = $wpdb->get_col($wpdb->prepare(
-            "SELECT pm.post_id FROM {$wpdb->postmeta} pm
+            "SELECT DISTINCT pm.post_id FROM {$wpdb->postmeta} pm
              INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
              WHERE pm.meta_key = '_elementor_data'
-               AND pm.meta_value LIKE %s
+               AND ({$match})
                AND p.post_type NOT IN ('revision', 'nav_menu_item')
                AND p.post_status IN ('publish', 'private', 'future', 'draft')
              ORDER BY p.menu_order ASC, p.ID ASC",
-            $like
+            ...$likes
         ));
 
         return array_map('intval', $ids);
@@ -377,26 +405,28 @@ final class HeroRepository
     }
 
     /**
-     * Recorre el árbol de Elementor aplicando `$callback` a cada widget del hero.
+     * Recorre el árbol de Elementor aplicando `$callback` a cada widget de carrusel.
      *
      * @param array<int,mixed> $elements
      * @param callable(array<string,mixed>):array<string,mixed> $callback
      * @return array<int,mixed>
      */
-    private static function mapWidgets(array $elements, callable $callback): array
+    private static function mapWidgets(array $elements, callable $callback, ?array $names = null): array
     {
+        $names ??= self::widgetNames();
+
         foreach ($elements as $index => $element) {
             if (!is_array($element)) {
                 continue;
             }
 
-            if (($element['elType'] ?? '') === 'widget' && ($element['widgetType'] ?? '') === self::WIDGET_NAME && !empty($element['id'])) {
+            if (($element['elType'] ?? '') === 'widget' && in_array((string) ($element['widgetType'] ?? ''), $names, true) && !empty($element['id'])) {
                 $elements[$index] = $callback($element);
                 continue;
             }
 
             if (!empty($element['elements']) && is_array($element['elements'])) {
-                $elements[$index]['elements'] = self::mapWidgets($element['elements'], $callback);
+                $elements[$index]['elements'] = self::mapWidgets($element['elements'], $callback, $names);
             }
         }
 

@@ -3,7 +3,7 @@ Contributors: cloudari
 Tags: onebox, theatre, calendar, billboard, events
 Requires at least: 6.0
 Requires PHP: 8.0
-Stable tag: 1.8.1
+Stable tag: 1.9.0
 
 Suite Cloudari para integrar OneBox en WordPress: calendario, cartelera, cartelera por espacios, contador y eventos manuales, con soporte para multiples integraciones por teatro.
 
@@ -213,6 +213,11 @@ Desde la version 1.3.7, esta limpieza tambien borra las caches de sesiones por r
 
 == Changelog ==
 
+= 1.9.0 =
+- Compatibilidad con widgets de diseño propios (por ejemplo los de un plugin del teatro): nueva clase publica \Cloudari\Onebox\Api con funciones, cartelera por espacios, URL de compra final, categoria canonica y redirecciones, para no depender de clases internas.
+- El Panel del teatro puede editar los carteles de otros carruseles que guarden sus carteles con el mismo formato que el Hero Carrusel (filtro cloudari_onebox_hero_widget_types).
+- Nuevo aviso cloudari_onebox_cache_flushed cuando la suite vacia su cache, para que esos widgets se refresquen a la vez.
+- Sin cambios para los widgets y shortcodes de Cloudari: todo sigue funcionando igual.
 = 1.8.1 =
 - Panel del teatro: las vistas previas de imagen y video se ven enteras, en su proporcion, en lugar de recortarse al marco.
 - El aviso de "Guardado" abajo a la derecha vuelve a verse (salia como una caja blanca sin texto).

@@ -42,6 +42,15 @@ final class CacheVersion
      */
     public static function bump(): void
     {
-        update_option(self::OPTION, self::current() + 1);
+        $next = self::current() + 1;
+        update_option(self::OPTION, $next);
+
+        /**
+         * La suite acaba de invalidar su caché (eventos manuales, ajustes, carteles...).
+         * Otros plugins que pintan estos datos pueden vaciar aquí sus cachés propias.
+         *
+         * @param int $next Nueva versión de caché.
+         */
+        do_action('cloudari_onebox_cache_flushed', $next);
     }
 }
